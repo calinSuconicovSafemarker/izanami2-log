@@ -1,3 +1,4 @@
 # Results stay on this PC — never push them
 *.local.html
 *.csv
+deploy.ps1
