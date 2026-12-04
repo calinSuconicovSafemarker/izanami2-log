@@ -127,6 +127,7 @@
     <span id="srcTxt">No data loaded.</span>
     <span>
       <input type="file" id="file" accept=".csv,text/csv" hidden>
+      <button class="btn" id="exportBtn" title="Download the rows currently shown as a CSV (with their raw JSON)">↓ Export shown</button>
       <button class="btn" id="loadBtn">↑ Load CSV</button>
     </span>
   </div>
@@ -154,6 +155,7 @@
   const LOGS  = [["yes","Logged"],["no","Not logged"],["pending","Pending"],["na","Not done"]];
   const FIELDS = ["test_id","action","method","tool","audit_operations","notes","run_status","round"];
   const state = { rows: [], tools: new Set(), log: "all", q: "", open: new Set() };
+  let HEADERS = [];
   const $ = id => document.getElementById(id);
 
   // ---- CSV ----
@@ -174,6 +176,7 @@
     }
     row.push(f); if (row.some(x => x !== "")) out.push(row);
     const head = out.shift().map(h => h.trim());
+    HEADERS = head.slice();
     return out.map(r => Object.fromEntries(head.map((h,i) => [h, (r[i] ?? "").trim()])));
   }
 
@@ -314,8 +317,26 @@
     if (e.key === "Escape"){ $("q").value = ""; state.q = ""; render(); }
   });
 
+  function exportShown(){
+    const rows = state.rows.filter(r => matches(r));
+    if (!rows.length){ alert("Nothing to export — no rows shown."); return; }
+    const cols = HEADERS.length ? HEADERS : ["round","test_id","tool","action","method","tag","run_status","logged","logged_raw","audit_operations","audit_record_types","rule_creation_logged","client","notes","raw_json"];
+    const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const csv = [cols.map(q).join(",")].concat(rows.map(r => cols.map(c => q(r[c])).join(","))).join("\r\n");
+    const parts = [];
+    if (state.tools.size) parts.push([...state.tools].join("+").replace(/\s/g,""));
+    if (state.log !== "all") parts.push(state.log);
+    if (state.q.trim()) parts.push(state.q.trim().replace(/\s+/g,"-"));
+    const name = "izanami2-log_" + (parts.join("_") || "all") + ".csv";
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   const readFile = f => f && f.text().then(t => load(t, f.name + " (loaded now, not saved)"));
   $("loadBtn").onclick = () => $("file").click();
+  $("exportBtn").onclick = exportShown;
   $("file").onchange = e => readFile(e.target.files[0]);
   let dragN = 0;
   addEventListener("dragenter", e => { e.preventDefault(); dragN++; $("drop").classList.add("show"); });
