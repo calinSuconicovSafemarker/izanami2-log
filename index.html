@@ -79,6 +79,14 @@
   .det .k{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase;padding-top:2px}
   .det .v{word-break:break-word}
   .det .mono{font-family:var(--mono);font-size:12px}
+  details.rawjson{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+  details.rawjson summary{cursor:pointer;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--green);outline:none;user-select:none}
+  details.rawjson summary:hover{text-decoration:underline}
+  details.rawjson[open] summary{margin-bottom:8px}
+  .rawbar{margin:6px 0}
+  .btn.mini{padding:4px 10px;font-size:10px}
+  details.rawjson pre{margin:0;max-height:340px;overflow:auto;background:#0d0f11;border:1px solid var(--line);border-radius:4px;
+    padding:12px;font-family:var(--mono);font-size:11px;line-height:1.5;color:#c9d4cf;white-space:pre}
   .empty{padding:40px;text-align:center;color:var(--muted);font-family:var(--mono);font-size:13px}
   .note{margin:34px 0 60px;border-left:3px solid var(--amber);background:var(--panel);padding:14px 18px;font-size:13px;line-height:1.6}
   .note b{font-family:var(--mono);color:var(--amber);letter-spacing:.2em;font-size:11px;display:block;margin-bottom:4px}
@@ -219,6 +227,17 @@
   }
   const clients = s => [...new Set([...(s||"").matchAll(/Client=([A-Za-z]+)/g)].map(m => m[1]))].join(", ") || "—";
 
+  function rawJsonHtml(raw){
+    if (!raw || !raw.trim()) return "";
+    let recs; try { recs = JSON.parse(raw); } catch { return ""; }
+    if (!Array.isArray(recs) || !recs.length) return "";
+    const pretty = esc(JSON.stringify(recs, null, 2));
+    const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(recs, null, 2))));
+    return `<details class="rawjson"><summary>View raw JSON · ${recs.length} audit record${recs.length>1?"s":""}</summary>`
+      + `<div class="rawbar"><button class="btn mini" data-copy="${b64}">Copy</button></div>`
+      + `<pre>${pretty}</pre></details>`;
+  }
+
   function chips(){
     const tc = t => state.rows.filter(r => r._tool === t && matches(r,"tool")).length;
     const all = state.rows.filter(r => matches(r,"tool")).length;
@@ -262,7 +281,7 @@
         <div class="k">Rule creation logged</div><div class="v mono">${esc(r.rule_creation_logged || "—")}</div>
         <div class="k">Tag</div><div class="v mono">${esc(r.tag || "—")}</div>
         <div class="k">Notes</div><div class="v">${hl(r.notes || "—")}</div>
-      </div></td></tr>`;
+      </div>${rawJsonHtml(r.raw_json)}</td></tr>`;
       return h;
     }).join("");
   }
@@ -278,6 +297,15 @@
   $("logChips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; state.log = b.dataset.l; render(); };
   $("q").oninput = e => { state.q = e.target.value; render(); };
   $("tb").onclick = e => {
+    const copy = e.target.closest("[data-copy]");
+    if (copy){
+      e.stopPropagation();
+      const txt = decodeURIComponent(escape(atob(copy.dataset.copy)));
+      navigator.clipboard?.writeText(txt);
+      const old = copy.textContent; copy.textContent = "Copied"; setTimeout(() => copy.textContent = old, 1200);
+      return;
+    }
+    if (e.target.closest(".rawjson")) return;   // let the JSON panel toggle on its own
     const tr = e.target.closest("tr.r"); if (!tr) return;
     const n = +tr.dataset.n; state.open.has(n) ? state.open.delete(n) : state.open.add(n); render();
   };
