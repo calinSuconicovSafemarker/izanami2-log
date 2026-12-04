@@ -1,7 +1,10 @@
 # Makes a PRIVATE copy of the app with your results inside: izanami2-log.local.html
 # index.html (the public one on GitHub) stays empty. The .local.html file is gitignored, never pushed.
 # Run again whenever you update the CSV:   .\build.ps1
-param([string]$Csv = "$env:USERPROFILE\Desktop\master_results.csv")
+param([string]$Csv = $(
+  $c = "$env:USERPROFILE\Desktop\master_results+json.csv"
+  if (Test-Path $c) { $c } else { "$env:USERPROFILE\Desktop\master_results.csv" }
+))
 
 $src  = Join-Path $PSScriptRoot "index.html"
 $out  = Join-Path $PSScriptRoot "izanami2-log.local.html"
