@@ -119,6 +119,9 @@
   <div class="row-label">LOGGED</div>
   <div class="chips" id="logChips"></div>
 
+  <div class="row-label">SAFEMARKER</div>
+  <div class="chips" id="smChips"></div>
+
   <label class="s" for="q">Search operations</label>
   <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Action or audit operation, e.g. delete or forward">
   <p class="hint">Press <kbd>/</kbd> to search, <kbd>Esc</kbd> to clear. Several words must all match. <span id="shownTxt"></span></p>
@@ -134,7 +137,7 @@
 
   <table>
     <thead><tr>
-      <th>#</th><th>ID</th><th>Action</th><th>Tool</th><th class="meth">Method</th><th>Logged</th><th>Audit ops</th><th></th>
+      <th>#</th><th>ID</th><th>Action</th><th>Tool</th><th class="meth">Method</th><th>Result</th><th>Logged</th><th>Audit ops</th><th>SafeMarker</th><th></th>
     </tr></thead>
     <tbody id="tb"></tbody>
   </table>
@@ -153,8 +156,9 @@
 (() => {
   const TOOLS = ["Outlook Web","Graph","Exchange","Other"];
   const LOGS  = [["yes","Logged"],["no","Not logged"],["pending","Pending"],["na","Not done"]];
-  const FIELDS = ["test_id","action","method","tool","audit_operations","notes","run_status","round"];
-  const state = { rows: [], tools: new Set(), log: "all", q: "", open: new Set() };
+  const SMS   = [["yes","Detected"],["no","Missed"],["na","N/A"]];
+  const FIELDS = ["test_id","action","method","tool","audit_operations","notes","run_status","round","result_type","safemarker_detected"];
+  const state = { rows: [], tools: new Set(), log: "all", sm: "all", q: "", open: new Set() };
   let HEADERS = [];
   const $ = id => document.getElementById(id);
 
@@ -188,12 +192,13 @@
     return "Other";
   };
   const logKey = v => { v = (v||"").toLowerCase(); return v === "yes" ? "yes" : v === "no" ? "no" : v === "pending" ? "pending" : "na"; };
+  const smKey = v => { v = (v||"").toLowerCase(); return v === "yes" ? "yes" : v === "no" ? "no" : "na"; };
 
   function load(text, label){
     const rows = parseCSV(text);
     if (!rows.length || !("action" in rows[0])) { alert("That CSV has no 'action' column."); return; }
     rows.forEach((r,i) => {
-      r._n = i+1; r._tool = toolGroup(r.tool||""); r._log = logKey(r.logged);
+      r._n = i+1; r._tool = toolGroup(r.tool||""); r._log = logKey(r.logged); r._sm = smKey(r.safemarker_detected);
       r._hay = FIELDS.map(k => r[k]||"").join(" \u0001 ").toLowerCase();
     });
     state.rows = rows; state.open.clear();
@@ -205,6 +210,7 @@
   function matches(r, skip){
     if (skip !== "tool" && state.tools.size && !state.tools.has(r._tool)) return false;
     if (skip !== "log" && state.log !== "all" && r._log !== state.log) return false;
+    if (skip !== "sm" && state.sm !== "all" && r._sm !== state.sm) return false;
     const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
     return words.every(w => r._hay.includes(w));
   }
@@ -219,6 +225,12 @@
   }
   const badge = k => ({yes:'<span class="badge b-yes">LOGGED</span>', no:'<span class="badge b-no">NOT LOGGED</span>',
     pending:'<span class="badge b-pending">PENDING</span>', na:'<span class="badge b-na">NOT DONE</span>'})[k];
+  const smBadge = v => { v = (v||"").toLowerCase(); const k = v === "yes" ? "yes" : v === "no" ? "no" : "na";
+    return ({yes:'<span class="badge b-yes">DETECTED</span>', no:'<span class="badge b-no">MISSED</span>', na:'<span class="badge b-na">N/A</span>'})[k]; };
+  const rtBadge = v => { v = (v||"").toLowerCase().replace(/[^a-z_]/g,"");
+    const m = {done:['b-yes','DONE'], admin:['b-pending','ADMIN'], slow:['b-pending','SLOW'], not_possible:['b-na','NOT POSSIBLE']};
+    const t = m[v] || ['b-na', (v||'—').toUpperCase()];
+    return `<span class="badge ${t[0]}">${t[1]}</span>`; };
   function opsHtml(s){
     if (!s) return '<span style="color:var(--dim)">—</span>';
     const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -252,6 +264,11 @@
     $("logChips").innerHTML =
       `<button class="chip${state.log === "all" ? " on" : ""}" data-l="all">All<span class="n">${lall}</span></button>` +
       LOGS.map(([k,l]) => `<button class="chip${state.log === k ? " on" : ""}" data-l="${k}">${l}<span class="n">${lc(k)}</span></button>`).join("");
+    const sc = k => state.rows.filter(r => r._sm === k && matches(r,"sm")).length;
+    const sall = state.rows.filter(r => matches(r,"sm")).length;
+    $("smChips").innerHTML =
+      `<button class="chip${state.sm === "all" ? " on" : ""}" data-s="all">All<span class="n">${sall}</span></button>` +
+      SMS.map(([k,l]) => `<button class="chip${state.sm === k ? " on" : ""}" data-s="${k}">${l}<span class="n">${sc(k)}</span></button>`).join("");
   }
 
   function render(){
@@ -262,7 +279,7 @@
     $("sNo").textContent = rows.filter(r => r._log === "no").length;
     $("sOther").textContent = rows.filter(r => r._log === "pending" || r._log === "na").length;
     $("shownTxt").textContent = `${rows.length} shown.`;
-    if (!rows.length){ $("tb").innerHTML = `<tr><td colspan="8" class="empty">${state.rows.length ? "Nothing matches. Try another word or pick All tools." : "Drop your master_results.csv anywhere on this page, or click Load CSV. It stays in your browser and is never uploaded."}</td></tr>`; return; }
+    if (!rows.length){ $("tb").innerHTML = `<tr><td colspan="10" class="empty">${state.rows.length ? "Nothing matches. Try another word or pick All tools." : "Drop your master_results.csv anywhere on this page, or click Load CSV. It stays in your browser and is never uploaded."}</td></tr>`; return; }
     $("tb").innerHTML = rows.map(r => {
       const open = state.open.has(r._n);
       const noiseNote = r.logged_raw === "yes" && r._log === "no" ? ' <span class="op noise" title="raw match was only Send noise">noise only</span>' : "";
@@ -272,13 +289,17 @@
         <td class="act">${hl(r.action)}</td>
         <td class="tool">${hl(r.tool)}</td>
         <td class="meth">${hl(r.method)}</td>
+        <td>${rtBadge(r.result_type)}</td>
         <td>${badge(r._log)}${noiseNote}</td>
         <td>${opsHtml(r.audit_operations)}</td>
+        <td>${smBadge(r.safemarker_detected)}</td>
         <td class="chev">${open ? "⌄" : "›"}</td></tr>`;
-      if (open) h += `<tr class="d"><td colspan="8"><div class="det">
+      if (open) h += `<tr class="d"><td colspan="10"><div class="det">
         <div class="k">Round</div><div class="v mono">${esc(r.round)}</div>
+        <div class="k">Result type</div><div class="v mono">${esc(r.result_type || "—")}</div>
         <div class="k">Run status</div><div class="v">${esc(r.run_status)}</div>
         <div class="k">Logged (raw)</div><div class="v mono">${esc(r.logged)} (raw: ${esc(r.logged_raw || "—")})</div>
+        <div class="k">SafeMarker detected</div><div class="v mono">${esc(r.safemarker_detected || "—")}</div>
         <div class="k">Record types</div><div class="v mono">${esc(r.audit_record_types || "—")}</div>
         <div class="k">Client</div><div class="v mono">${esc(clients(r.client))}</div>
         <div class="k">Rule creation logged</div><div class="v mono">${esc(r.rule_creation_logged || "—")}</div>
@@ -298,6 +319,7 @@
     render();
   };
   $("logChips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; state.log = b.dataset.l; render(); };
+  $("smChips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; state.sm = b.dataset.s; render(); };
   $("q").oninput = e => { state.q = e.target.value; render(); };
   $("tb").onclick = e => {
     const copy = e.target.closest("[data-copy]");
@@ -320,12 +342,13 @@
   function exportShown(){
     const rows = state.rows.filter(r => matches(r));
     if (!rows.length){ alert("Nothing to export — no rows shown."); return; }
-    const cols = HEADERS.length ? HEADERS : ["round","test_id","tool","action","method","tag","run_status","logged","logged_raw","audit_operations","audit_record_types","rule_creation_logged","client","notes","raw_json"];
+    const cols = HEADERS.length ? HEADERS : ["round","test_id","tool","action","method","tag","run_status","logged","logged_raw","audit_operations","audit_record_types","rule_creation_logged","client","notes","raw_json","safemarker_detected","result_type"];
     const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
     const csv = [cols.map(q).join(",")].concat(rows.map(r => cols.map(c => q(r[c])).join(","))).join("\r\n");
     const parts = [];
     if (state.tools.size) parts.push([...state.tools].join("+").replace(/\s/g,""));
     if (state.log !== "all") parts.push(state.log);
+    if (state.sm !== "all") parts.push("sm-" + state.sm);
     if (state.q.trim()) parts.push(state.q.trim().replace(/\s+/g,"-"));
     const name = "izanami2-log_" + (parts.join("_") || "all") + ".csv";
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
