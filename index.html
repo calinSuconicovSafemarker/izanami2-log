@@ -195,7 +195,7 @@
     const rows = parseCSV(text);
     if (!rows.length || !("action" in rows[0])) { alert("That CSV has no 'action' column."); return; }
     rows.forEach((r,i) => {
-      r._n = i+1; r._tool = toolGroup(r.tool||""); r._log = logKey(r.logged); r._gap = (r._log === "yes" && String(r.safemarker_detected||"").toLowerCase() === "no");
+      r._n = i+1; r._tool = toolGroup(r.tool||""); r._log = logKey(r.logged); r._gap = (r._log === "no") || (r._log === "yes" && String(r.safemarker_detected||"").toLowerCase() === "no");
       r._hay = FIELDS.map(k => r[k]||"").join(" \u0001 ").toLowerCase();
     });
     state.rows = rows; state.open.clear();
@@ -261,7 +261,7 @@
       LOGS.map(([k,l]) => `<button class="chip${state.log === k ? " on" : ""}" data-l="${k}">${l}<span class="n">${lc(k)}</span></button>`).join("");
     const gcount = state.rows.filter(r => r._gap && matches(r,"gaps")).length;
     $("gapChips").innerHTML =
-      `<button class="chip${state.gaps ? " on" : ""}" id="gapBtn">Gaps<span class="n">${gcount}</span></button>`;
+      `<button class="chip${state.gaps ? " on" : ""}" id="gapBtn" title="Gap = an action a defender would miss: not logged at all (no audit trace), or logged but SafeMarker did not flag it">Gaps<span class="n">${gcount}</span></button>`;
   }
 
   function render(){
